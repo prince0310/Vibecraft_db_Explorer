@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DB Explorer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #14161a; --muted: #6b7280; --line: #e3e6ea;
+    --accent: #d97706; --accent-soft: #fef3c7; --bad: #b91c1c; --ok: #15803d; --chip: #eef0f3;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    --s1: #d97706; --s2: #2563eb; --s3: #059669; --s4: #9333ea; --s5: #dc2626; --s6: #0891b2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a20; --ink: #e8eaed; --muted: #9aa0a8; --line: #2a2f37;
+      --accent: #f59e0b; --accent-soft: #3a2c0c; --bad: #f87171; --ok: #4ade80; --chip: #232830;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+           padding: 7px 13px; border-radius: 8px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+                            border-radius: 8px; padding: 7px 10px; }
+  textarea { font-family: var(--mono); font-size: 13px; resize: vertical; width: 100%; box-sizing: border-box; }
+  .muted { color: var(--muted); }
+  .err { color: var(--bad); white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
+  .mono { font-family: var(--mono); }
+
+  /* connect screen */
+  #connect { display: grid; place-items: center; min-height: 100%; padding: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 100%; max-width: 460px; }
+  .card h1 { margin: 0 0 4px; font-size: 20px; }
+  .field { display: grid; gap: 4px; margin-top: 12px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .field input, .field select { width: 100%; min-width: 0; box-sizing: border-box; }
+  .row2 > .field { min-width: 0; }
+  .logintabs { padding: 0; margin-top: 14px; }
+  .field label button.link { border: 0; background: none; color: var(--accent); padding: 0 0 0 8px; font-size: 12px; font-weight: 600; }
+  .showurl { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; }
+  .showurl input { width: auto; }
+  .row2 { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+  .note { margin-top: 14px; font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 8px; padding: 9px 11px; }
+
+  /* app */
+  #app { display: none; height: 100%; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header b { font-size: 15px; }
+  header { flex-wrap: nowrap; }
+  header > * { flex: none; }
+  header button { white-space: nowrap; }
+  #who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #dbpick { flex: 0 1 300px; min-width: 140px; text-overflow: ellipsis; }
+  .pill { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; background: var(--chip); }
+  .pill.ro { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .main { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 0; }
+  aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside .top { padding: 10px; border-bottom: 1px solid var(--line); }
+  aside input { width: 100%; }
+  #tables { overflow: auto; flex: 1; padding: 6px; }
+  .t { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+  .t:hover { background: var(--chip); }
+  .t.sel { background: var(--accent-soft); }
+  .t span:last-child { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  #cols { border-top: 1px solid var(--line); max-height: 38%; overflow: auto; padding: 8px 10px; font-size: 12px; }
+  #cols div { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+  #cols div span:last-child { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  section.work { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
+  .editor { padding: 12px 16px 8px; }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .bar .sp { flex: 1; }
+  #history { max-width: min(320px, 100%); min-width: 0; text-overflow: ellipsis; }
+  .tabs { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 8px 12px; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 700; }
+  .out { overflow: auto; min-height: 0; padding: 12px 16px; }
+  table { border-collapse: collapse; font-size: 12.5px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; max-width: 380px;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel); cursor: pointer; user-select: none; z-index: 1; }
+  td.n { text-align: right; font-family: var(--mono); }
+  td.null { color: var(--muted); font-style: italic; }
+  .chartctl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .chartctl label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  #chart svg { max-width: 100%; height: auto; }
+  #chart text { fill: var(--muted); font-size: 11px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  @media (max-width: 760px) { .main { grid-template-columns: minmax(0, 1fr); } aside { max-height: 40vh; }
+                              header { flex-wrap: wrap; } #who { flex-basis: 100%; } #dbpick { flex: 1 1 100%; } }
+</style>
+</head>
+<body>
+
+<div id="connect">
+  <div class="card">
+    <h1>DB Explorer</h1>
+    <div class="muted">Read-only. Runs only on this PC.</div>
+    <div class="tabs logintabs">
+      <button id="modeUrl" onclick="setMode('url')">Connection URL</button>
+      <button id="modeManual" onclick="setMode('manual')">Fill manually</button>
+    </div>
+
+    <div id="paneUrl">
+      <div class="field"><label>Connection URL</label>
+        <input id="url" type="password" autocomplete="off" spellcheck="false" placeholder="postgresql://user:password@host:5432/dbname"></div>
+      <label class="muted showurl"><input type="checkbox" id="showUrl"> Show URL</label>
+    </div>
+
+    <div id="paneManual">
+      <div class="field"><label>Host</label><input id="host" list="hostList" autocomplete="off"><datalist id="hostList"></datalist></div>
+      <div class="row2">
+        <div class="field"><label>User</label><input id="user" list="userList" autocomplete="off"><datalist id="userList"></datalist></div>
+        <div class="field"><label>Port</label><input id="port" list="portList" value="5432"><datalist id="portList"><option value="5432"><option value="5433"><option value="6432"></datalist></div>
+      </div>
+      <div class="field"><label>Password</label><input id="password" type="password" autocomplete="off"></div>
+      <div class="field"><label>Database <button class="link" id="btnListDbs" type="button">↻ Load list</button></label>
+        <select id="dbname"><option value="">Fill host, user and password, then load the list</option></select>
+        <input id="dbnameText" placeholder="Type the database name" style="display:none"></div>
+      <div class="field"><label>SSL</label>
+        <select id="sslmode"><option>require</option><option>prefer</option><option>disable</option></select></div>
+    </div>
+
+    <div class="bar"><button class="primary" id="btnConnect">Connect</button><span id="cmsg" class="muted"></span></div>
+    <div id="cerr" class="err" style="margin-top:10px"></div>
+    <div class="note">Every query runs in a <b>read-only</b> transaction with a 30 s limit — INSERT/UPDATE/DELETE/ALTER are refused by the database.
+      The password stays in the local explorer process (memory only) and is never saved. Production needs the company VPN.</div>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <b>DB Explorer</b><span class="pill ro">READ-ONLY</span>
+    <span class="muted mono" id="who"></span>
+    <select id="dbpick" title="Switch to another database on this server (same login)"></select>
+    <span style="flex:1"></span>
+    <button id="btnRefresh" title="Reload table list">⟳ Tables</button>
+    <button id="btnDisconnect">Disconnect</button>
+  </header>
+  <div class="main">
+    <aside>
+      <div class="top"><input id="tfilter" placeholder="Filter tables…"></div>
+      <div id="tables"></div>
+      <div id="cols"><span class="muted">Click a table to see its columns and first rows.</span></div>
+    </aside>
+    <section class="work">
+      <div class="editor">
+        <textarea id="sql" rows="6" spellcheck="false" placeholder="SELECT * FROM users LIMIT 50"></textarea>
+        <div class="bar">
+          <button class="primary" id="btnRun">▶ Run</button>
+          <span class="muted" style="font-size:12px">Ctrl+Enter</span>
+          <label class="muted" style="font-size:12px">Max rows
+            <select id="maxrows"><option>100</option><option selected>1000</option><option>5000</option></select></label>
+          <select id="history" title="Recent queries"><option value="">Recent queries…</option></select>
+          <span class="sp"></span>
+          <span id="qstat" class="muted" style="font-size:12px"></span>
+          <button id="btnCsv" disabled>⭳ CSV</button>
+        </div>
+      </div>
+      <div class="tabs"><button id="tabTable" class="on">Table</button><button id="tabChart">Chart</button></div>
+      <div class="out">
+        <div id="qerr" class="err"></div>
+        <div id="result"><div class="empty">Run a query, or click a table on the left.</div></div>
+        <div id="chartwrap" style="display:none">
+          <div class="chartctl">
+            <label>Type <select id="ctype"><option value="bar">Bar</option><option value="hbar">Horizontal bar</option><option value="line">Line</option><option value="pie">Pie</option></select></label>
+            <label>X / label <select id="cx"></select></label>
+            <label>Y / value <select id="cy"></select></label>
+            <label>Combine <select id="cagg"><option value="sum">Sum</option><option value="count">Count rows</option><option value="avg">Average</option><option value="max">Max</option><option value="min">Min</option></select></label>
+            <label>Top <select id="ctop"><option>10</option><option selected>25</option><option>50</option><option value="0">All</option></select></label>
+          </div>
+          <div id="chart"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const DEFAULTS = { host: 'vibecraft-postgres-v2.cejra4hw3o2e.ap-south-1.rds.amazonaws.com', dbname: 'vibecraft_counsellor-eval-backend',
+                   user: 'debug_counsellor_eval_backend', port: '5432', sslmode: 'require' }
+const store = { get(k, d) { try { const v = localStorage.getItem('dbx.' + k); return v == null ? d : JSON.parse(v) } catch { return d } },
+                set(k, v) { try { localStorage.setItem('dbx.' + k, JSON.stringify(v)) } catch {} } }
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-DBX': '1' },
+                                body: body ? JSON.stringify(body) : undefined })
+  let d = null; try { d = await r.json() } catch {}
+  if (!r.ok) throw new Error((d && d.detail) || ('HTTP ' + r.status))
+  return d
+}
+
+/* ---------- connect (login page is the only way in) ---------- */
+// Only non-secret fields are remembered (host, user, port, ssl, database, recent hosts/users) — never passwords or URLs.
+const saved = store.get('conn', DEFAULTS)
+for (const k of ['host', 'user', 'port', 'sslmode']) $(k).value = saved[k] ?? DEFAULTS[k]
+const fillList = (id, vals) => { $(id).innerHTML = [...new Set(vals)].filter(Boolean).map(v => `<option value="${esc(v)}">`).join('') }
+fillList('hostList', [...store.get('hosts', []), DEFAULTS.host])
+fillList('userList', [...store.get('users', []), DEFAULTS.user])
+const remember = (k, v) => store.set(k, [v, ...store.get(k, []).filter(x => x !== v)].slice(0, 10))
+
+let mode = store.get('mode', 'url')
+function setMode(m) {
+  mode = m; store.set('mode', m)
+  $('paneUrl').style.display = m === 'url' ? '' : 'none'
+  $('paneManual').style.display = m === 'manual' ? '' : 'none'
+  $('modeUrl').classList.toggle('on', m === 'url'); $('modeManual').classList.toggle('on', m === 'manual')
+  $('cerr').textContent = ''
+}
+setMode(mode)
+$('showUrl').onchange = () => { $('url').type = $('showUrl').checked ? 'text' : 'password' }
+
+function manualFields() {
+  const typed = $('dbnameText').style.display !== 'none'
+  return { host: $('host').value, user: $('user').value, port: $('port').value, sslmode: $('sslmode').value,
+           password: $('password').value, dbname: typed ? $('dbnameText').value : $('dbname').value }
+}
+async function loadDbList() {
+  const b = manualFields(); b.dbname = ''
+  if (!b.host || !b.user || !b.password) { $('cerr').textContent = 'Fill host, user and password first'; return }
+  $('cerr').textContent = ''; $('btnListDbs').textContent = 'Loading…'
+  try {
+    const dbs = await api('/api/list-databases', b)
+    const want = saved.dbname
+    $('dbname').innerHTML = '<option value="">— pick a database —</option>' + dbs.map(d =>
+      `<option value="${esc(d.name)}"${d.can_connect ? '' : ' disabled'}${d.name === want ? ' selected' : ''}>${esc(d.name)}${d.can_connect ? '' : ' (no access)'}</option>`).join('')
+    $('dbname').style.display = ''; $('dbnameText').style.display = 'none'
+  } catch (e) {
+    // Can't list (e.g. no access to the "postgres" database): let them type the name instead
+    $('cerr').textContent = e.message + '\nType the database name instead.'
+    $('dbname').style.display = 'none'; $('dbnameText').style.display = ''; $('dbnameText').value = saved.dbname || ''
+  } finally { $('btnListDbs').textContent = '↻ Load list' }
+}
+$('btnListDbs').onclick = loadDbList
+$('password').addEventListener('change', () => { if ($('host').value && $('user').value) loadDbList() })
+
+for (const id of ['url', 'password', 'dbnameText']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') connect() })
+$('btnConnect').onclick = connect
+async function connect() {
+  const b = mode === 'url' ? { url: $('url').value } : manualFields()
+  if (mode === 'url' && !b.url.trim()) { $('cerr').textContent = 'Paste a connection URL'; return }
+  if (mode === 'manual' && !b.dbname) { $('cerr').textContent = 'Pick or type a database'; return }
+  $('cerr').textContent = ''; $('cmsg').textContent = 'Connecting…'; $('btnConnect').disabled = true
+  try {
+    const r = await api('/api/connect', b)
+    if (mode === 'manual') {
+      store.set('conn', { host: b.host, dbname: b.dbname, user: b.user, port: b.port, sslmode: b.sslmode })
+      remember('hosts', b.host); remember('users', b.user)
+    }
+    $('password').value = ''; $('url').value = ''
+    showApp(`${r.user}@${r.database} · ${r.version}`)
+  } catch (e) { $('cerr').textContent = e.message } finally { $('cmsg').textContent = ''; $('btnConnect').disabled = false }
+}
+function showApp(who) { $('connect').style.display = 'none'; $('app').style.display = 'grid'; $('who').textContent = who; loadTables(); loadDatabases(); renderHistory() }
+
+/* ---------- other databases on this server (same login) ---------- */
+async function loadDatabases() {
+  try {
+    const [s, dbs] = await Promise.all([api('/api/status'), api('/api/databases')])
+    $('dbpick').innerHTML = dbs.map(d => `<option value="${esc(d.name)}"${d.can_connect ? '' : ' disabled'}${d.name === s.dbname ? ' selected' : ''}>${esc(d.name)}${d.can_connect ? '' : ' (no access)'}</option>`).join('')
+  } catch (e) { $('dbpick').innerHTML = `<option>${esc(e.message)}</option>` }
+}
+$('dbpick').onchange = async () => {
+  try {
+    const r = await api('/api/use-db', { dbname: $('dbpick').value })
+    $('who').textContent = `${r.user}@${r.database}`; selTable = null
+    $('cols').innerHTML = '<span class="muted">Click a table to see its columns and first rows.</span>'
+    loadTables()
+  } catch (e) { alert(e.message); loadDatabases() }
+}
+$('btnDisconnect').onclick = async () => { await api('/api/disconnect', {}).catch(() => {}); location.reload() }
+api('/api/status').then(s => { if (s.connected) showApp(`${s.user}@${s.dbname}`) }).catch(() => {})
+
+/* ---------- tables ---------- */
+let TABLES = [], selTable = null
+$('btnRefresh').onclick = loadTables
+$('tfilter').oninput = renderTables
+async function loadTables() {
+  $('tables').innerHTML = '<div class="muted" style="padding:8px">Loading…</div>'
+  try { TABLES = await api('/api/tables'); renderTables() } catch (e) { $('tables').innerHTML = `<div class="err" style="padding:8px">${esc(e.message)}</div>` }
+}
+function renderTables() {
+  const f = $('tfilter').value.toLowerCase()
+  const list = TABLES.filter(t => t.name.toLowerCase().includes(f))
+  $('tables').innerHTML = list.map(t => `<div class="t${t.name === selTable ? ' sel' : ''}" data-t="${esc(t.name)}" title="${t.readable ? esc(t.size) : 'No read permission with this login. Use + Add login.'}"${t.readable ? '' : ' style="opacity:.5"'}>
+      <span>${t.readable ? '' : '🔒 '}${esc(t.name)}</span><span>~${Number(t.approx_rows).toLocaleString()}</span></div>`).join('') || '<div class="muted" style="padding:8px">No tables</div>'
+  for (const el of $('tables').querySelectorAll('.t')) el.onclick = () => openTable(el.dataset.t)
+}
+async function openTable(name) {
+  selTable = name; renderTables()
+  $('cols').innerHTML = '<span class="muted">Loading columns…</span>'
+  api('/api/columns?table=' + encodeURIComponent(name)).then(cs => {
+    $('cols').innerHTML = `<b>${esc(name)}</b> <span class="muted">(${cs.length} columns)</span>` +
+      cs.map(c => `<div><span>${esc(c.column_name)}</span><span>${esc(c.data_type)}</span></div>`).join('')
+  }).catch(e => { $('cols').innerHTML = `<span class="err">${esc(e.message)}</span>` })
+  $('sql').value = `SELECT * FROM "${name.replace(/"/g, '""')}" LIMIT 100`
+  run()
+}
+
+/* ---------- query ---------- */
+let RES = null, sortCol = -1, sortDir = 1
+$('btnRun').onclick = run
+$('sql').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run() } })
+async function run() {
+  const sql = $('sql').value.trim(); if (!sql) return
+  $('qerr').textContent = ''; $('qstat').textContent = 'Running…'; $('btnRun').disabled = true
+  try {
+    RES = await api('/api/query', { sql, max_rows: Number($('maxrows').value) })
+    sortCol = -1
+    $('qstat').textContent = `${RES.rows.length.toLocaleString()} row(s)${RES.truncated ? ' (more not shown)' : ''} · ${RES.ms} ms`
+    addHistory(sql); renderResult(); setupChart()
+  } catch (e) { $('qerr').textContent = e.message; $('qstat').textContent = '' } finally { $('btnRun').disabled = false }
+}
+function isNum(v) { return typeof v === 'number' }
+function renderResult() {
+  $('btnCsv').disabled = !RES || !RES.columns.length
+  if (!RES || !RES.columns.length) { $('result').innerHTML = '<div class="empty">No rows returned.</div>'; return }
+  let rows = RES.rows
+  if (sortCol >= 0) rows = [...rows].sort((a, b) => {
+    const x = a[sortCol], y = b[sortCol]
+    if (x == null) return 1; if (y == null) return -1
+    return (isNum(x) && isNum(y) ? x - y : String(x).localeCompare(String(y))) * sortDir
+  })
+  const head = RES.columns.map((c, i) => `<th data-i="${i}">${esc(c)}${i === sortCol ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')
+  const body = rows.map(r => '<tr>' + r.map(v => v == null ? '<td class="null">null</td>'
+      : `<td class="${isNum(v) ? 'n' : ''}" title="${esc(v)}">${esc(v)}</td>`).join('') + '</tr>').join('')
+  $('result').innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+  for (const th of $('result').querySelectorAll('th')) th.onclick = () => {
+    const i = Number(th.dataset.i); sortDir = sortCol === i ? -sortDir : 1; sortCol = i; renderResult()
+  }
+}
+$('btnCsv').onclick = () => {
+  const q = v => { if (v == null) return ''; const t = String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t }
+  const lines = [RES.columns.map(q).join(','), ...RES.rows.map(r => r.map(q).join(','))]
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }))
+  a.download = `query-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`
+  a.click(); URL.revokeObjectURL(a.href)
+}
+
+/* ---------- history (queries only, kept in this browser) ---------- */
+function addHistory(sql) { const h = store.get('hist', []).filter(x => x !== sql); h.unshift(sql); store.set('hist', h.slice(0, 25)); renderHistory() }
+function renderHistory() {
+  const h = store.get('hist', [])
+  $('history').innerHTML = '<option value="">Recent queries…</option>' +
+    h.map((s, i) => `<option value="${i}">${esc(s.replace(/\s+/g, ' ').slice(0, 90))}</option>`).join('')
+}
+$('history').onchange = () => { const h = store.get('hist', []); const i = $('history').value; if (i !== '') $('sql').value = h[Number(i)]; $('history').value = '' }
+
+/* ---------- tabs + chart ---------- */
+$('tabTable').onclick = () => tab('table'); $('tabChart').onclick = () => tab('chart')
+function tab(t) {
+  $('tabTable').classList.toggle('on', t === 'table'); $('tabChart').classList.toggle('on', t === 'chart')
+  $('result').style.display = t === 'table' ? '' : 'none'; $('chartwrap').style.display = t === 'chart' ? '' : 'none'
+  if (t === 'chart') drawChart()
+}
+for (const id of ['ctype', 'cx', 'cy', 'cagg', 'ctop']) $(id).onchange = drawChart
+function setupChart() {
+  if (!RES) return
+  const cols = RES.columns
+  const numeric = cols.map((_, i) => RES.rows.some(r => isNum(r[i])) && RES.rows.every(r => r[i] == null || isNum(r[i])))
+  const xi = Math.max(0, numeric.findIndex(n => !n))
+  const yi = numeric.findIndex((n, i) => n && i !== xi)
+  $('cx').innerHTML = cols.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join('')
+  $('cy').innerHTML = '<option value="-1">(count rows)</option>' + cols.map((c, i) => numeric[i] ? `<option value="${i}">${esc(c)}</option>` : '').join('')
+  $('cx').value = String(xi); $('cy').value = String(yi)
+  $('cagg').value = yi < 0 ? 'count' : 'sum'
+  if ($('chartwrap').style.display !== 'none') drawChart()
+}
+const PALETTE = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6'].map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim())
+function series() {
+  const xi = Number($('cx').value), yi = Number($('cy').value), agg = yi < 0 ? 'count' : $('cagg').value
+  const m = new Map()
+  for (const r of RES.rows) {
+    const k = r[xi] == null ? '(null)' : String(r[xi]); const v = yi < 0 ? 1 : r[yi]
+    if (yi >= 0 && !isNum(v)) continue
+    const e = m.get(k) || { n: 0, sum: 0, max: -Infinity, min: Infinity }
+    e.n++; e.sum += v; e.max = Math.max(e.max, v); e.min = Math.min(e.min, v); m.set(k, e)
+  }
+  let pts = [...m].map(([k, e]) => ({ k, v: agg === 'count' ? e.n : agg === 'avg' ? e.sum / e.n : agg === 'max' ? e.max : agg === 'min' ? e.min : e.sum }))
+  if ($('ctype').value === 'line') pts.sort((a, b) => a.k.localeCompare(b.k, undefined, { numeric: true }))
+  else pts.sort((a, b) => b.v - a.v)
+  const top = Number($('ctop').value); if (top && pts.length > top) pts = pts.slice(0, top)
+  return pts
+}
+const fmt = (v) => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : (Math.round(v * 100) / 100).toString()
+const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s
+function drawChart() {
+  if (!RES || !RES.rows.length) { $('chart').innerHTML = '<div class="empty">Run a query that returns rows first.</div>'; return }
+  const pts = series(), type = $('ctype').value
+  if (!pts.length) { $('chart').innerHTML = '<div class="empty">Nothing to plot — pick a numeric Y column.</div>'; return }
+  const col = PALETTE[0], ink = getComputedStyle(document.body).color
+  let svg = ''
+  if (type === 'pie') {
+    const W = 760, H = 360, cx = 180, cy = 180, R = 150, total = pts.reduce((s, p) => s + Math.max(0, p.v), 0) || 1
+    let a0 = -Math.PI / 2
+    pts.forEach((p, i) => {
+      const a1 = a0 + Math.max(0, p.v) / total * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0
+      const path = pts.length === 1 ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} Z`
+        : `M ${cx} ${cy} L ${cx + R * Math.cos(a0)} ${cy + R * Math.sin(a0)} A ${R} ${R} 0 ${large} 1 ${cx + R * Math.cos(a1)} ${cy + R * Math.sin(a1)} Z`
+      svg += `<path d="${path}" fill="${PALETTE[i % PALETTE.length]}" stroke="var(--panel)" stroke-width="2"><title>${esc(p.k)}: ${fmt(p.v)}</title></path>`
+      a0 = a1
+    })
+    pts.slice(0, 14).forEach((p, i) => {
+      const y = 30 + i * 22
+      svg += `<rect x="370" y="${y - 10}" width="12" height="12" rx="2" fill="${PALETTE[i % PALETTE.length]}"/>` +
+             `<text x="390" y="${y}" style="fill:${ink}">${esc(cut(p.k, 34))} — ${fmt(p.v)} (${Math.round(p.v / total * 100)}%)</text>`
+    })
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}">${svg}</svg>`; return
+  }
+  const maxV = Math.max(0, ...pts.map(p => p.v)), minV = Math.min(0, ...pts.map(p => p.v)), span = (maxV - minV) || 1
+  if (type === 'hbar') {
+    const W = 860, rowH = 24, L = 220, Rr = 70, H = pts.length * rowH + 20, plot = W - L - Rr
+    pts.forEach((p, i) => {
+      const y = 10 + i * rowH, x0 = L + (0 - minV) / span * plot, x1 = L + (p.v - minV) / span * plot
+      svg += `<text x="${L - 8}" y="${y + 15}" text-anchor="end">${esc(cut(p.k, 32))}</text>` +
+             `<rect x="${Math.min(x0, x1)}" y="${y + 3}" width="${Math.max(1, Math.abs(x1 - x0))}" height="${rowH - 8}" rx="3" fill="${col}"><title>${esc(p.k)}: ${fmt(p.v)}</title></rect>` +
+             `<text x="${Math.max(x0, x1) + 6}" y="${y + 15}">${fmt(p.v)}</text>`
+    })
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}">${svg}</svg>`; return
+  }
+  const W = 900, H = 380, L = 60, R = 20, T = 16, B = 90, pw = W - L - R, ph = H - T - B
+  const y = v => T + ph - (v - minV) / span * ph
+  for (let g = 0; g <= 4; g++) {
+    const v = minV + span * g / 4, yy = y(v)
+    svg += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${fmt(v)}</text>`
+  }
+  const step = pw / pts.length, every = Math.ceil(pts.length / 30)
+  if (type === 'line') {
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${L + step * (i + 0.5)} ${y(p.v)}`).join(' ')
+    svg += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>` +
+      pts.map((p, i) => `<circle cx="${L + step * (i + 0.5)}" cy="${y(p.v)}" r="3.5" fill="${col}"><title>${esc(p.k)}: ${fmt(p.v)}</title></circle>`).join('')
+  } else {
+    const bw = Math.max(2, step * 0.7)
+    svg += pts.map((p, i) => { const x = L + step * i + (step - bw) / 2, y0 = y(0), y1 = y(p.v)
+      return `<rect x="${x}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.max(1, Math.abs(y1 - y0))}" rx="3" fill="${col}"><title>${esc(p.k)}: ${fmt(p.v)}</title></rect>` }).join('')
+  }
+  pts.forEach((p, i) => { if (i % every) return; const x = L + step * (i + 0.5)
+    svg += `<text transform="translate(${x},${T + ph + 12}) rotate(40)" text-anchor="start">${esc(cut(p.k, 16))}</text>` })
+  $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}">${svg}</svg>`
+}
+</script>
+</body>
+</html>
